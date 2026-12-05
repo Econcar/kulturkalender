@@ -57,6 +57,18 @@ test('skalet pekar inte på filer som inte finns', () => {
   }
 });
 
+test('sidan startar först när alla variabler på toppnivå finns', () => {
+  // init() stod överst i app.js och kör hämta() direkt. När `let hämtning`
+  // lades till längre ned kastade varje hämtning ett ReferenceError - inne i
+  // ett async-anrop, så det enda som syntes var "Hämtar …" som aldrig gick
+  // över. Det stod så i drift i två månader.
+  const rader = läs('public/app.js').split(/\r?\n/);
+  const anrop = rader.findIndex((r) => r === 'init();');
+  assert.ok(anrop !== -1, 'init(); hittades inte på toppnivå i app.js');
+  const sena = rader.slice(anrop + 1).filter((r) => /^(let|const|var) /.test(r));
+  assert.deepEqual(sena, [], 'app.js deklarerar variabler efter init();');
+});
+
 test('service workern registreras faktiskt någonstans', () => {
   // Den fanns i ett halvår utan att köras: filen skrevs, testerna vaktade
   // den, README kallade den PWA-skal - men ingenting anropade register().

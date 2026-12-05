@@ -99,7 +99,7 @@ const recensionerKlara = fetchReviews().then((lista) => {
   recensionerPer = recensionerPerUppsättning(lista);
 });
 
-init();
+// init() anropas sist i filen, inte här. Se kommentaren där.
 
 function init() {
   ritaVyer();
@@ -976,3 +976,12 @@ function registreraSkal() {
     });
   });
 }
+
+// Sist, efter alla let och const på toppnivå. init() kör hämta() direkt, och
+// en variabel som deklareras längre ned i filen finns inte förrän raden nått
+// dit. När anropet stod överst och `let hämtning` lades till under det
+// (v59, 2026-10-03) föll varje hämtning på "Cannot access 'hämtning' before
+// initialization" - i ett async-anrop, så felet syntes bara i konsolen och
+// sidan stod på "Hämtar …" i två månader. tests/version.test.mjs vaktar
+// ordningen.
+init();
