@@ -1,13 +1,12 @@
 name: Hämta restauranger
 
-# Stockholms restauranger ur OpenStreetMap, via BBBikes Stockholmsutdrag.
+# Stockholms restauranger ur OpenStreetMap, via en Overpass-server.
 # Se scanner/restauranger/run.mjs.
 
 on:
   schedule:
-    # Måndagar 05:37 UTC. BBBike bygger om utdraget på söndagar; en dag senare
-    # är det säkert klart. Restauranger öppnar och stänger i veckoskala, så
-    # oftare än så laddar bara ned 119 MB i onödan.
+    # Måndagar 05:37 UTC. Restauranger öppnar och stänger i veckoskala, och
+    # Overpass-servrarna drivs av frivilliga - en fråga i veckan räcker.
     - cron: '37 5 * * 1'
   workflow_dispatch:
     inputs:
@@ -32,7 +31,7 @@ jobs:
         with:
           node-version: '24'
 
-      # Inga beroenden: utdraget packas upp och läses med Node-inbyggt.
+      # Inga beroenden: utdraget läses med Node-inbyggt.
       - name: Hämta restaurangerna
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

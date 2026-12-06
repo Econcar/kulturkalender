@@ -9,7 +9,7 @@ import {
   webbplats, ärRestaurang,
 } from '../lib/restauranger.mjs';
 import { läsElement, läsUtdrag, mittpunkt } from '../scanner/restauranger/osm.mjs';
-import { områdenUr, raderUr } from '../scanner/restauranger/run.mjs';
+import { FRÅGA, hämtaUtdrag, områdenUr, raderUr, svaretsRader } from '../scanner/restauranger/run.mjs';
 import {
   filtrera, kartlänk, kökMedAntal, läsFilter, platsText, platsträd, skrivFilter, uppdaterad, öppettider,
 } from '../public/krog.js';
@@ -286,6 +286,55 @@ test('raderUr: ett trasigt utdrag skriver ingenting', async () => {
     () => områdenUr([{ namn: 'Stockholms kommun', nivå: 7, vägar: [[[18, 59.3], [18.2, 59.3]]] }]),
     /ofullständig/,
   );
+});
+
+// private.coffee och kumi.systems svarade så här 2026-12-06 - med status 200.
+const FELSIDA = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head><title>OSM3S Response</title></head>
+<body>
+<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7 </p>
+</body>
+</html>`;
+
+test('svaretsRader: ett utdrag blir rader, en felsida eller ett avbrott ett fel', () => {
+  assert.equal(svaretsRader(UTDRAG.join('\n')).length, UTDRAG.length);
+  assert.throws(() => svaretsRader(FELSIDA), /servern svarade med ett fel: runtime error: open64/);
+  assert.throws(() => svaretsRader(''), /inget OSM-utdrag/);
+  const avbrutet = '<?xml version="1.0"?>\n<osm version="0.6">\n<remark> runtime error: Query timed out in "query" </remark>\n</osm>';
+  assert.throws(() => svaretsRader(avbrutet), /Overpass avbröt: runtime error: Query timed out/);
+});
+
+test('hämtaUtdrag: nästa server när en säger nej, svarar fel eller inte svarar', async () => {
+  const frågade = [];
+  const rader = await hämtaUtdrag({
+    servrar: ['https://a.example/api/interpreter', 'https://b.example/api/interpreter',
+      'https://c.example/api/interpreter', 'https://d.example/api/interpreter'],
+    robotsOk: async (url) => !url.startsWith('https://a.'),
+    hämta: async (url, init) => {
+      frågade.push(url);
+      assert.equal(init.method, 'POST');
+      assert.equal(new URLSearchParams(init.body).get('data'), FRÅGA);
+      if (url.startsWith('https://b.')) return { text: async () => FELSIDA };
+      if (url.startsWith('https://c.')) throw new Error('HTTP 504');
+      return { text: async () => UTDRAG.join('\n') };
+    },
+  });
+  // a frågas aldrig: robots.txt säger nej.
+  assert.deepEqual(frågade.map((u) => new URL(u).host), ['b.example', 'c.example', 'd.example']);
+  assert.equal(rader.length, UTDRAG.length);
+
+  await assert.rejects(
+    hämtaUtdrag({ servrar: ['https://b.example/x'], robotsOk: async () => true, hämta: async () => ({ text: async () => FELSIDA }) }),
+    /ingen Overpass-server gav ett utdrag \(b\.example: servern svarade med ett fel/,
+  );
+});
+
+test('frågan: inte overpass-api.de, vars robots.txt förbjuder /api/', async () => {
+  const { SERVRAR } = await import('../scanner/restauranger/run.mjs');
+  assert.ok(SERVRAR.every((u) => !u.includes('overpass-api.de')));
+  assert.match(FRÅGA, /area\["name"="Stockholms kommun"\]\["admin_level"="7"\]/);
 });
 
 test('mittpunkt: en sluten byggnads första hörn räknas en gång', () => {

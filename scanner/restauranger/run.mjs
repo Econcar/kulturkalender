@@ -2,29 +2,104 @@
 // Hämtar Stockholms restauranger ur OpenStreetMap och sparar dem i
 // restaurants-tabellen.
 //
-// Körs av .github/workflows/restauranger.yml en gång i veckan, dagen efter
-// att BBBike byggt om utdraget. Lokalt:
+// Körs av .github/workflows/restauranger.yml en gång i veckan. Lokalt:
 //
-//   npm run restauranger:local               laddar ned och skriver data/restaurants.json
-//   node scanner/restauranger/run.mjs --fil X.osm.gz --out data/restaurants.json
+//   npm run restauranger:local                 frågar Overpass, skriver data/restaurants.json
+//   node scanner/restauranger/run.mjs --fil X.osm[.gz] --out data/restaurants.json
 //
-// Utdraget sparas i systemets tillfälliga mapp och inte i projektet: det är
-// 119 MB, och projektmappen ligger i Google Drive.
+// Källan är en Overpass-server, frågad en gång i veckan med en enda fråga:
+// restaurangerna, förorterna och gränserna inom kommunen, med de vägar och
+// noder de består av. Svaret är runt 1,5 MB.
+//
+// Vilka servrar som får frågas avgörs av deras robots.txt, undersökt
+// 2026-12-06:
+//   overpass-api.de        Disallow: /api/ - frågas inte.
+//   BBBikes utdrag         Disallow: /*.gz$, /*.pbf$ och alla andra datafiler.
+//                          Var källan i en dag; spärren i skannern stoppade
+//                          första körningen.
+//   openstreetmap.fr       ingen robots.txt. Svarade på 4 s med dagsfärsk data.
+//   private.coffee, kumi   ingen robots.txt. Svarade med en HTML-felsida och
+//                          status 200 - svaretsRader känner igen den.
+//   maps.mail.ru           robots.txt utan regler. Svarade 504.
+// De frågas i den ordningen, och den första som ger ett riktigt utdrag vinner.
 
-import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { createInterface } from 'node:readline';
 
 import { fetchWithRetry, isAllowedByRobots } from '../../lib/http.mjs';
 import { byggOmråde, platsFör, restaurangRad } from '../../lib/restauranger.mjs';
+import { clean } from '../../lib/text.mjs';
 import { createClient } from '../lib/supabase.mjs';
 import { läsUtdrag, raderUrFil } from './osm.mjs';
 
-export const UTDRAG = 'https://download.bbbike.org/osm/bbbike/Stockholm/Stockholm.osm.gz';
 export const KOMMUN = 'Stockholms kommun';
+
+export const SERVRAR = [
+  'https://overpass.openstreetmap.fr/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+
+/**
+ * Frågan. `>` tar med det relationerna och vägarna består av - gränsernas
+ * vägar och deras noder, byggnadernas hörn - så att läsUtdrag kan räkna fram
+ * mittpunkter och stadsdelar ur svaret ensamt. Grannkommunernas kommundelar
+ * följer med på köpet och sorteras bort av platsFör.
+ */
+export const FRÅGA = `[out:xml][timeout:300];
+area["name"="${KOMMUN}"]["admin_level"="7"]->.k;
+(
+  nwr["amenity"="restaurant"](area.k);
+  node["place"="suburb"](area.k);
+  rel(area.k)["boundary"="administrative"]["admin_level"~"^(9|10)$"];
+  rel["name"="${KOMMUN}"]["admin_level"="7"];
+)->.a;
+(.a; >;);
+out body;`;
+
+/**
+ * Svaret till rader, eller ett fel som säger vad som gick snett. En server
+ * som inte når sin databas svarar 200 med en HTML-sida och felet i en <p>;
+ * en fråga som tar för lång tid ger ett utdrag med en <remark>.
+ */
+export function svaretsRader(text) {
+  const början = String(text ?? '').slice(0, 2000);
+  if (!/<osm[\s>]/.test(början)) {
+    const fel = clean(/Error<\/strong>:([\s\S]*?)<\/p>/.exec(text ?? '')?.[1]);
+    throw new Error(fel ? `servern svarade med ett fel: ${fel}` : 'svaret var inget OSM-utdrag');
+  }
+  const anmärkning = /<remark>([\s\S]*?)<\/remark>/.exec(text);
+  if (anmärkning) throw new Error(`Overpass avbröt: ${clean(anmärkning[1])}`);
+  return text.split(/\r?\n/);
+}
+
+/** Utdraget från den första servern som ger ett, som rader. */
+export async function hämtaUtdrag({ servrar = SERVRAR, hämta = fetchWithRetry, robotsOk = isAllowedByRobots, log: logg = () => {} } = {}) {
+  const fel = [];
+  for (const url of servrar) {
+    const värd = new URL(url).host;
+    try {
+      if (!(await robotsOk(url))) throw new Error('robots.txt tillåter det inte');
+      const svar = await hämta(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: `data=${encodeURIComponent(FRÅGA)}`,
+        timeoutMs: 360_000,
+        retries: 1,
+      });
+      const rader = svaretsRader(await svar.text());
+      logg(`  ${värd}: ${rader.length} rader`);
+      return rader;
+    } catch (err) {
+      fel.push(`${värd}: ${err.message}`);
+      logg(`  ${värd}: ${err.message}`);
+    }
+  }
+  throw new Error(`ingen Overpass-server gav ett utdrag (${fel.join('; ')})`);
+}
 
 /**
  * Färre än så här är ett trasigt utdrag och inte en stad som slutat äta ute.
@@ -78,13 +153,6 @@ export function raderUr({ restauranger, gränser, förorter }, { minst = MINST, 
   return rader;
 }
 
-async function laddaNed(url, fil) {
-  if (!(await isAllowedByRobots(url))) throw new Error(`robots.txt tillåter inte ${url}`);
-  const svar = await fetchWithRetry(url, { timeoutMs: 600_000, retries: 2 });
-  await mkdir(dirname(fil), { recursive: true });
-  await pipeline(Readable.fromWeb(svar.body), createWriteStream(fil));
-}
-
 function rapport(rader) {
   const medKök = rader.filter((r) => r.kok.length).length;
   log(`${rader.length} restauranger i ${KOMMUN}, ${medKök} med typ av mat (${Math.round((100 * medKök) / rader.length)} %).`);
@@ -94,18 +162,20 @@ function rapport(rader) {
 }
 
 async function main() {
-  const egenFil = flagga('--fil');
+  const fil = flagga('--fil');
   const ut = flagga('--out');
-  const fil = egenFil ?? join(tmpdir(), 'kulturkalender', 'Stockholm.osm.gz');
 
-  if (!egenFil) {
-    log(`Laddar ned ${UTDRAG} …`);
-    await laddaNed(UTDRAG, fil);
-  }
-
-  log(`Läser ${fil} …`);
   const start = Date.now();
-  const utdrag = await läsUtdrag(() => raderUrFil(fil), { log });
+  let källa;
+  if (fil) {
+    log(`Läser ${fil} …`);
+    källa = () => (fil.endsWith('.gz') ? raderUrFil(fil) : createInterface({ input: createReadStream(fil), crlfDelay: Infinity }));
+  } else {
+    log('Frågar Overpass …');
+    const rader = await hämtaUtdrag({ log });
+    källa = () => rader;
+  }
+  const utdrag = await läsUtdrag(källa, { log });
   log(`  klart på ${Math.round((Date.now() - start) / 1000)} s`);
 
   const rader = raderUr(utdrag, { log });
@@ -134,8 +204,6 @@ async function main() {
     const n = await createClient().upsertRestaurants(rader);
     log(`${n} restauranger sparade i databasen.`);
   }
-
-  if (!egenFil) await rm(fil, { force: true });
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('scanner/restauranger/run.mjs')) {

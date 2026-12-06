@@ -1,21 +1,21 @@
-// Läser ett OSM-utdrag i XML (.osm.gz) och plockar ut restaurangerna och
-// gränserna de ska sorteras in i.
+// Läser ett OSM-utdrag i XML och plockar ut restaurangerna och gränserna de
+// ska sorteras in i.
 //
-// Filen är BBBikes Stockholmsutdrag: 119 MB packad, ett element per rad,
-// noder först, sedan vägar, sist relationer. Ordningen gör att den måste läsas
-// tre gånger:
+// I drift är utdraget Overpass svar på frågan i run.mjs, runt 1,5 MB. Det
+// läses tre gånger, för vad som behövs ur en omgång står först i nästa:
 //
 //   1. allt  - restauranger (noder, vägar, relationer), förorter och gränser.
 //              Vilka vägar gränserna består av står först i relationerna.
 //   2. vägar - nodlistorna för gränsernas vägar.
 //   3. noder - koordinaterna för de noder vägarna består av.
 //
-// Inget hålls i minnet utöver det som behövs; en karta över alla noder i
-// Stockholm vore flera hundra megabyte.
+// Omgångarna bryr sig inte om i vilken ordning elementen står, så samma kod
+// läser också ett helt utdrag från osmium (.osm.gz, noder först) - då utan att
+// hålla mer än det som behövs i minnet.
 //
 // Tolkningen är radbaserad och inte en XML-parser. Den förutsätter att varje
-// element står på egna rader, vilket osmium och osmconvert alltid skriver -
-// tests/restauranger.test.mjs har ett utdrag i samma form.
+// element står på egna rader, vilket Overpass, osmium och osmconvert alltid
+// skriver - tests/restauranger.test.mjs har ett utdrag i samma form.
 
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
