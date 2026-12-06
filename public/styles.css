@@ -10,6 +10,7 @@
   --muted: #94a3b8;
   --accent: #38bdf8;
   --good: #4ade80;
+  --gold: #fbbf24;
   color-scheme: dark;
 }
 
@@ -395,6 +396,24 @@ button.ticket { font: inherit; font-size: 0.8rem; background: none; cursor: poin
   cursor: pointer;
 }
 .select optgroup { font-weight: 600; }
+
+/* Guidernas utmärkelser. Guld, för de ska synas i en lista med tusentals
+   krogar utan att se ut som en knapp - de leder till guiden, inte till ett
+   filter. Knappen "Bara bra krogar" har samma färg, så att de hör ihop. */
+.utmarkelser { margin: 0 0 0.35rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.utm {
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--gold);
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.utm:hover,
+.utm:focus-visible { background: rgb(251 191 36 / 0.12); }
+.chip-bra { color: var(--gold); border-color: var(--gold); }
+.chip-bra[aria-pressed="true"] { color: var(--bg); background: var(--gold); border-color: var(--gold); }
 
 @media (max-width: 420px) {
   .thumb { flex-basis: 64px; width: 64px; height: 64px; }

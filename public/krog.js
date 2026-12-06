@@ -7,18 +7,33 @@ export const SIDSTORLEK = 50;
 
 const sv = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'sv');
 
-/** Filtren ur adressfältet. plats är "område:Södermalm" eller "stadsdel:Hornstull". */
+/**
+ * Guidernas nivåer, bäst först - samma som NIVÅER i lib/krogbetyg.mjs, som
+ * sidan inte kan läsa. tests/restauranger.test.mjs ser att de är lika.
+ */
+export const NIVÅER = {
+  'tre stjärnor': { rang: 1, text: 'Michelin ★★★' },
+  'två stjärnor': { rang: 2, text: 'Michelin ★★' },
+  'en stjärna': { rang: 3, text: 'Michelin ★' },
+  'Bib Gourmand': { rang: 4, text: 'Bib Gourmand' },
+};
+
+/**
+ * Filtren ur adressfältet. plats är "område:Södermalm" eller
+ * "stadsdel:Hornstull"; bra är sant för "Bara bra krogar".
+ */
 export function läsFilter(search = '') {
   const p = new URLSearchParams(search);
-  return { q: p.get('q') ?? '', plats: p.get('plats') ?? '', kok: p.get('kok') ?? '' };
+  return { q: p.get('q') ?? '', plats: p.get('plats') ?? '', kok: p.get('kok') ?? '', bra: p.get('bra') === '1' };
 }
 
 /** Filtren till en frågesträng, tomma utelämnade. */
-export function skrivFilter({ q = '', plats = '', kok = '' } = {}) {
+export function skrivFilter({ q = '', plats = '', kok = '', bra = false } = {}) {
   const p = new URLSearchParams();
   if (q.trim()) p.set('q', q.trim());
   if (plats) p.set('plats', plats);
   if (kok) p.set('kok', kok);
+  if (bra) p.set('bra', '1');
   const s = p.toString();
   return s ? `?${s}` : '';
 }
@@ -28,12 +43,25 @@ function sökbar(r) {
   return [r.name, r.stadsdel, r.omrade, r.address, ...(r.kok ?? [])].filter(Boolean).join(' ').toLowerCase();
 }
 
+/** Krogen har en utmärkelse i någon guide. */
+export const ärBra = (r) => (r.utmarkelser ?? []).length > 0;
+
+/** Den bästa utmärkelsens rang, 1 för tre stjärnor - eller Infinity. */
+export function bästaRang(r) {
+  return Math.min(Infinity, ...(r.utmarkelser ?? []).map((u) => NIVÅER[u.niva]?.rang ?? 99));
+}
+
+/** "Michelin ★ 2026" - texten på märket. */
+export function utmärkelseText(u) {
+  return [NIVÅER[u.niva]?.text ?? u.niva, u.ar].filter(Boolean).join(' ');
+}
+
 /**
- * Restaurangerna som matchar filtren, i bokstavsordning. Sökningen kräver att
- * varje ord finns någonstans: "thai söder" hittar thairestaurangerna på
- * Södermalm.
+ * Restaurangerna som matchar filtren, i bokstavsordning - med "Bara bra
+ * krogar" de bästa först. Sökningen kräver att varje ord finns någonstans:
+ * "thai söder" hittar thairestaurangerna på Södermalm.
  */
-export function filtrera(rader, { q = '', plats = '', kok = '' } = {}) {
+export function filtrera(rader, { q = '', plats = '', kok = '', bra = false } = {}) {
   const ord = q.toLowerCase().split(/\s+/).filter(Boolean);
   const [platstyp, platsnamn] = plats.includes(':') ? [plats.slice(0, plats.indexOf(':')), plats.slice(plats.indexOf(':') + 1)] : ['', ''];
 
@@ -42,11 +70,12 @@ export function filtrera(rader, { q = '', plats = '', kok = '' } = {}) {
       if (platstyp === 'område' && r.omrade !== platsnamn) return false;
       if (platstyp === 'stadsdel' && r.stadsdel !== platsnamn) return false;
       if (kok && !(r.kok ?? []).includes(kok)) return false;
+      if (bra && !ärBra(r)) return false;
       if (!ord.length) return true;
       const text = sökbar(r);
       return ord.every((o) => text.includes(o));
     })
-    .sort((a, b) => sv(a.name, b.name) || sv(a.osm_id, b.osm_id));
+    .sort((a, b) => (bra ? bästaRang(a) - bästaRang(b) : 0) || sv(a.name, b.name) || sv(a.osm_id, b.osm_id));
 }
 
 /**
@@ -76,6 +105,16 @@ export function kökMedAntal(rader) {
   const antal = new Map();
   for (const r of rader ?? []) for (const k of r.kok ?? []) antal.set(k, (antal.get(k) ?? 0) + 1);
   return [...antal].map(([kok, n]) => ({ kok, antal: n })).sort((a, b) => b.antal - a.antal || sv(a.kok, b.kok));
+}
+
+/**
+ * "Michelinguiden" eller "Michelinguiden och DN" - guiderna bland raderna,
+ * för texten under filtret.
+ */
+export function guider(rader) {
+  const namn = [...new Set((rader ?? []).flatMap((r) => (r.utmarkelser ?? []).map((u) => u.kalla)))];
+  const ord = namn.map((n) => (n === 'Michelin' ? 'Michelinguiden' : n));
+  return ord.length > 1 ? `${ord.slice(0, -1).join(', ')} och ${ord.at(-1)}` : (ord[0] ?? '');
 }
 
 /** "Hornstull, Södermalm" - eller bara det ena när de är lika eller det andra saknas. */

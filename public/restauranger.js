@@ -4,7 +4,10 @@
 // sökning går att dela och överlever en omladdning.
 
 import { parseResponse } from '/api.js';
-import { SIDSTORLEK, filtrera, kartlänk, kökMedAntal, läsFilter, platsText, platsträd, skrivFilter, uppdaterad, öppettider } from '/krog.js';
+import {
+  SIDSTORLEK, filtrera, guider, kartlänk, kökMedAntal, läsFilter, platsText, platsträd, skrivFilter, uppdaterad,
+  utmärkelseText, öppettider,
+} from '/krog.js';
 import { VERSION } from '/version.js';
 
 const el = {
@@ -13,6 +16,7 @@ const el = {
   search: document.getElementById('search'),
   plats: document.getElementById('plats'),
   kok: document.getElementById('kok'),
+  bra: document.getElementById('bra'),
   status: document.getElementById('status'),
   results: document.getElementById('results'),
   more: document.getElementById('more'),
@@ -55,12 +59,22 @@ function ritaPlatser() {
 }
 
 /**
+ * "Bara bra krogar": de med en utmärkelse i någon guide, med antalet inom
+ * vald stadsdel och typ av mat.
+ */
+function ritaBra() {
+  const antal = filtrera(alla, { plats: state.plats, kok: state.kok, bra: true }).length;
+  el.bra.textContent = `Bara bra krogar ${antal}`;
+  el.bra.setAttribute('aria-pressed', String(state.bra));
+}
+
+/**
  * Knapparna för typ av mat, med antal inom vald stadsdel. Ett kök som inte
  * finns där göms inte - det står med noll, så att det syns varför listan blir
  * tom om man väljer det.
  */
 function ritaKök() {
-  const inomPlats = filtrera(alla, { plats: state.plats });
+  const inomPlats = filtrera(alla, { plats: state.plats, bra: state.bra });
   const antal = new Map(kökMedAntal(inomPlats).map((k) => [k.kok, k.antal]));
   const kök = kökMedAntal(alla).map((k) => k.kok);
 
@@ -112,6 +126,20 @@ function kort(r) {
   };
 
   rad([platsText(r), r.address].filter(Boolean).join(' · '));
+  if (r.utmarkelser?.length) {
+    const p = document.createElement('p');
+    p.className = 'utmarkelser';
+    for (const u of r.utmarkelser) {
+      const a = document.createElement('a');
+      a.className = 'utm';
+      a.href = u.url;
+      a.rel = 'noopener';
+      a.target = '_blank';
+      a.textContent = utmärkelseText(u);
+      p.append(a);
+    }
+    kropp.append(p);
+  }
   if (r.kok?.length) rad(r.kok.join(', '));
   const tider = öppettider(r.opening_hours);
   if (tider) rad(`Öppet ${tider}`);
@@ -140,8 +168,12 @@ function ritaLista() {
   el.results.replaceChildren(...träffar.slice(0, state.visade).map(kort));
   el.more.hidden = träffar.length <= state.visade;
 
-  if (!träffar.length) {
+  if (!träffar.length && state.bra) {
+    status('Ingen krog här har en utmärkelse. Pröva en annan stadsdel, en annan typ av mat eller ta bort "Bara bra krogar".', 'warn');
+  } else if (!träffar.length) {
     status('Inga restauranger matchar. Pröva en annan stadsdel eller ta bort filtret för typ av mat.', 'warn');
+  } else if (state.bra) {
+    status(`${träffar.length} ${träffar.length === 1 ? 'krog' : 'krogar'} med utmärkelse i ${guider(träffar)}, bäst först`);
   } else {
     status(`${träffar.length} ${träffar.length === 1 ? 'restaurang' : 'restauranger'}`);
   }
@@ -150,6 +182,7 @@ function ritaLista() {
 function uppdatera() {
   state.visade = SIDSTORLEK;
   sparaFilter();
+  ritaBra();
   ritaKök();
   ritaLista();
 }
@@ -168,6 +201,11 @@ el.search.addEventListener('input', () => {
 
 el.plats.addEventListener('change', () => {
   state.plats = el.plats.value;
+  uppdatera();
+});
+
+el.bra.addEventListener('click', () => {
+  state.bra = !state.bra;
   uppdatera();
 });
 

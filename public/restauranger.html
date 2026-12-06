@@ -18,7 +18,7 @@
     <h1>Restauranger</h1>
     <span class="version" id="meta"></span>
   </div>
-  <p class="tagline">Stockholms restauranger, sorterade på stadsdel och typ av mat.</p>
+  <p class="tagline">Stockholms restauranger, sorterade på stadsdel och typ av mat – och de som guiderna tycker är bra.</p>
   <p class="freshness" id="freshness"></p>
 </header>
 
@@ -31,6 +31,10 @@
   <select id="plats" class="search select">
     <option value="">Hela Stockholm</option>
   </select>
+
+  <div class="chips">
+    <button type="button" id="bra" class="chip chip-bra" aria-pressed="false">Bara bra krogar</button>
+  </div>
 
   <div class="chips" id="kok" role="group" aria-label="Filtrera på typ av mat"></div>
 
@@ -48,6 +52,12 @@
     (ODbL) och uppdateras en gång i veckan. Ser något fel ut – en stängd krog,
     fel adress – går det att rätta direkt i
     <a href="https://www.openstreetmap.org">OpenStreetMap</a>.
+  </p>
+  <p class="muted">
+    "Bara bra krogar" är de med en stjärna eller Bib Gourmand i
+    <a href="https://guide.michelin.com/se/en/stockholm-region/stockholm/restaurants">Michelinguiden</a>
+    för Stockholm 2026. Märket på kortet leder till guidens sida. Listan förs in
+    för hand och uppdateras när en ny guide kommer ut i juni.
   </p>
   <p class="muted">
     Typen av mat är den som står i kartan. Ungefär hälften av restaurangerna

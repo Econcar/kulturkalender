@@ -169,10 +169,14 @@ test('förSidan: bara de som setts nyligen, bara sidans fält', () => {
     rad('node/1', '2026-12-01T05:00:00Z'),
     rad('node/3', '2026-10-01T05:00:00Z'), // försvann ur kartan i oktober
   ], nu);
-  assert.deepEqual(restaurants.map((r) => r.osm_id), ['node/1', 'node/2']);
+  const ikartan = restaurants.filter((r) => !r.osm_id.startsWith('egen/'));
+  assert.deepEqual(ikartan.map((r) => r.osm_id), ['node/1', 'node/2']);
+  assert.deepEqual(ikartan[0].utmarkelser, []);
+  // Guidens krogar som saknas i kartan följer med - se tests/krogbetyg.test.mjs.
+  assert.ok(restaurants.some((r) => r.osm_id === 'egen/etoile'));
   assert.equal(updated_at, '2026-12-01T05:00:00Z');
-  assert.equal(restaurants[0].tags, undefined);
-  assert.equal(restaurants[0].stadsdel, null);
+  assert.equal(ikartan[0].tags, undefined);
+  assert.equal(ikartan[0].stadsdel, null);
 });
 
 // --- Utdraget ---------------------------------------------------------------
@@ -390,7 +394,7 @@ test('platsText, öppettider och kartlänk', () => {
 });
 
 test('filtren i adressfältet åt båda hållen', () => {
-  const filter = { q: 'thai', plats: 'område:Norra innerstaden', kok: 'Fisk & skaldjur' };
+  const filter = { q: 'thai', plats: 'område:Norra innerstaden', kok: 'Fisk & skaldjur', bra: true };
   assert.deepEqual(läsFilter(skrivFilter(filter)), filter);
   assert.equal(skrivFilter({}), '');
   assert.equal(skrivFilter({ q: '  ' }), '');
