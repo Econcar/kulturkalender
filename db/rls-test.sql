@@ -36,6 +36,9 @@ insert into public.reviews (url, publisher, title, production_key, confidence)
 values ('https://exempel.se/rls-test-recension', 'rls-test', 'RLS-testrecensionen',
         'rls-test|x', 'hög');
 
+insert into public.restaurants (osm_id, name, lat, lng)
+values ('node/1', 'RLS-testkrogen', 59.3, 18.0);
+
 -- ---------------------------------------------------------------------------
 -- Del 1: anon ska kunna läsa
 -- ---------------------------------------------------------------------------
@@ -73,7 +76,12 @@ begin
     raise exception 'FEL: anon såg % rader i upcoming_events, väntade 1', n;
   end if;
 
-  raise notice 'OK: anon kan läsa events, venues, scan_runs, reviews och upcoming_events';
+  select count(*) into n from public.restaurants where name = 'RLS-testkrogen';
+  if n <> 1 then
+    raise exception 'FEL: anon såg % rader i restaurants, väntade 1', n;
+  end if;
+
+  raise notice 'OK: anon kan läsa events, venues, scan_runs, reviews, restaurants och upcoming_events';
 end;
 $$;
 
@@ -139,11 +147,30 @@ begin
     when insufficient_privilege then nekade := nekade + 1;
   end;
 
-  if nekade <> 6 then
-    raise exception 'FEL: bara % av 6 skrivförsök nekades', nekade;
+  -- En påhittad krog, eller en riktig som flyttats till fel stadsdel.
+  begin
+    insert into public.restaurants (osm_id, name, lat, lng)
+    values ('node/2', 'Skräpkrog', 59.3, 18.0);
+    raise exception 'FEL: anon kunde INSERTa i restaurants';
+  exception
+    when insufficient_privilege then nekade := nekade + 1;
+  end;
+
+  begin
+    update public.restaurants set stadsdel = 'Kapad' where osm_id = 'node/1';
+    if not found then
+      raise exception 'FEL: anon fick köra UPDATE mot restaurants (0 rader, men inget nekande)';
+    end if;
+    raise exception 'FEL: anon kunde UPDATEa restaurants';
+  exception
+    when insufficient_privilege then nekade := nekade + 1;
+  end;
+
+  if nekade <> 8 then
+    raise exception 'FEL: bara % av 8 skrivförsök nekades', nekade;
   end if;
 
-  raise notice 'OK: alla 6 skrivförsök från anon nekades';
+  raise notice 'OK: alla 8 skrivförsök från anon nekades';
 end;
 $$;
 

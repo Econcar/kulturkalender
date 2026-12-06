@@ -103,6 +103,34 @@ export function createClient({ url, serviceKey, dryRun = false } = {}) {
     },
 
     /**
+     * Upsert på osm_id. Som evenemangen raderas ingen rad: en restaurang som
+     * försvinner ur kartan slutar bara få last_seen_at framflyttat, och sidan
+     * visar den inte längre (AKTUELL_DAGAR i lib/restauranger.mjs).
+     */
+    async upsertRestaurants(restaurants) {
+      const rows = (restaurants ?? []).map(stripGenerated).map((row) => ({
+        ...row,
+        last_seen_at: new Date().toISOString(),
+      }));
+      if (!rows.length) return 0;
+      if (isDryRun) {
+        console.log(`[dry-run] skulle upserta ${rows.length} restauranger`);
+        return rows.length;
+      }
+
+      let written = 0;
+      for (const chunk of chunks(rows, 500)) {
+        await request('restaurants?on_conflict=osm_id', {
+          method: 'POST',
+          body: chunk,
+          prefer: 'resolution=merge-duplicates,return=minimal',
+        });
+        written += chunk.length;
+      }
+      return written;
+    },
+
+    /**
      * Evenemangen som spelats de senaste dygnen, i tabellform. För
      * recensionsmatchningen - se passeradeUppsättningar i lib/upcoming.mjs.
      */

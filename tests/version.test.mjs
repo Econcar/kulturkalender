@@ -29,7 +29,10 @@ test('varje modul sidan importerar ligger i skalet', () => {
   const sw = läs('public/sw.js');
   const moduler = new Set();
 
-  for (const m of läs('public/app.js').matchAll(/from '(\/[\w.-]+\.js)'/g)) moduler.add(m[1]);
+  // Båda sidornas moduler: restaurangsidan har sina egna.
+  for (const sida of ['public/app.js', 'public/restauranger.js']) {
+    for (const m of läs(sida).matchAll(/from '(\/[\w.-]+\.js)'/g)) moduler.add(m[1]);
+  }
 
   assert.ok(moduler.size > 0, 'hittade inga importer att kontrollera');
   for (const modul of moduler) {
@@ -50,23 +53,28 @@ test('skalet pekar inte på filer som inte finns', () => {
 
   for (const adress of adresser) {
     if (undantag.has(adress)) continue;
+    // /restauranger är en sida: Cloudflare Pages serverar restauranger.html
+    // under adressen utan ändelse.
+    const fil = /\.[a-z]+$/.test(adress) ? adress : `${adress}.html`;
     assert.doesNotThrow(
-      () => läs(join('public', adress)),
+      () => läs(join('public', fil)),
       `${adress} står i SHELL men finns inte i public/`,
     );
   }
 });
 
-test('sidan startar först när alla variabler på toppnivå finns', () => {
+test('sidorna startar först när alla variabler på toppnivå finns', () => {
   // init() stod överst i app.js och kör hämta() direkt. När `let hämtning`
   // lades till längre ned kastade varje hämtning ett ReferenceError - inne i
   // ett async-anrop, så det enda som syntes var "Hämtar …" som aldrig gick
   // över. Det stod så i drift i två månader.
-  const rader = läs('public/app.js').split(/\r?\n/);
-  const anrop = rader.findIndex((r) => r === 'init();');
-  assert.ok(anrop !== -1, 'init(); hittades inte på toppnivå i app.js');
-  const sena = rader.slice(anrop + 1).filter((r) => /^(let|const|var) /.test(r));
-  assert.deepEqual(sena, [], 'app.js deklarerar variabler efter init();');
+  for (const [sida, start] of [['public/app.js', 'init();'], ['public/restauranger.js', 'start();']]) {
+    const rader = läs(sida).split(/\r?\n/);
+    const anrop = rader.findIndex((r) => r === start);
+    assert.ok(anrop !== -1, `${start} hittades inte på toppnivå i ${sida}`);
+    const sena = rader.slice(anrop + 1).filter((r) => /^(let|const|var) /.test(r));
+    assert.deepEqual(sena, [], `${sida} deklarerar variabler efter ${start}`);
+  }
 });
 
 test('service workern registreras faktiskt någonstans', () => {
@@ -74,8 +82,9 @@ test('service workern registreras faktiskt någonstans', () => {
   // den, README kallade den PWA-skal - men ingenting anropade register().
   // Testerna bevisade att sw.js var konsekvent med sig själv, inte att den
   // användes, och det gjorde felet svårare att se snarare än lättare.
-  const app = läs('public/app.js');
-
-  assert.ok(app.includes('serviceWorker'), 'ingen kod registrerar public/sw.js');
-  assert.ok(app.includes("register('/sw.js')"), 'registreringen pekar inte på /sw.js');
+  for (const sida of ['public/app.js', 'public/restauranger.js']) {
+    const kod = läs(sida);
+    assert.ok(kod.includes('serviceWorker'), `${sida} registrerar inte public/sw.js`);
+    assert.ok(kod.includes("register('/sw.js')"), `registreringen i ${sida} pekar inte på /sw.js`);
+  }
 });

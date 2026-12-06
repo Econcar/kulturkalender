@@ -3,7 +3,7 @@
 // Måste vara samma sträng som VERSION i public/version.js – annars visar
 // sidfoten en annan version än den som faktiskt cachats. tests/version.test.mjs
 // ser till att de inte glider isär.
-const CACHE_VERSION = 'v60';
+const CACHE_VERSION = 'v61';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const DATA_CACHE = `data-${CACHE_VERSION}`;
 
@@ -16,6 +16,9 @@ const SHELL = [
   '/format.js',
   '/drift.js',
   '/version.js',
+  '/restauranger',
+  '/restauranger.js',
+  '/krog.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
 ];

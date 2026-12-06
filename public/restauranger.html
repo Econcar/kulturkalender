@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Restauranger i Stockholm – Kulturkalendern</title>
+<meta name="description" content="Stockholms restauranger, sorterade på stadsdel och typ av mat.">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <p class="sidnav"><a href="/">← Kulturkalendern</a></p>
+  <div class="titelrad">
+    <h1>Restauranger</h1>
+    <span class="version" id="meta"></span>
+  </div>
+  <p class="tagline">Stockholms restauranger, sorterade på stadsdel och typ av mat.</p>
+  <p class="freshness" id="freshness"></p>
+</header>
+
+<main>
+  <label class="sr-only" for="search">Sök bland restaurangerna</label>
+  <input type="search" id="search" class="search" autocomplete="off"
+         placeholder="Sök på namn, gata, stadsdel eller mat">
+
+  <label class="sr-only" for="plats">Stadsdel</label>
+  <select id="plats" class="search select">
+    <option value="">Hela Stockholm</option>
+  </select>
+
+  <div class="chips" id="kok" role="group" aria-label="Filtrera på typ av mat"></div>
+
+  <p id="status" class="status" role="status">Hämtar …</p>
+
+  <ul id="results" class="results"></ul>
+
+  <button type="button" id="more" class="button more" hidden>Visa fler</button>
+</main>
+
+<footer class="footer">
+  <p class="muted">
+    Restaurangerna kommer från
+    <a href="https://www.openstreetmap.org/copyright">© OpenStreetMaps bidragsgivare</a>
+    (ODbL) och uppdateras en gång i veckan. Ser något fel ut – en stängd krog,
+    fel adress – går det att rätta direkt i
+    <a href="https://www.openstreetmap.org">OpenStreetMap</a>.
+  </p>
+  <p class="muted">
+    Typen av mat är den som står i kartan. Ungefär hälften av restaurangerna
+    saknar den och syns bara när inget kök är valt.
+  </p>
+</footer>
+
+<script type="module" src="/restauranger.js"></script>
+</body>
+</html>

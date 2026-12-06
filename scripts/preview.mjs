@@ -20,10 +20,12 @@ import { applyFilters, nyheter, passeradeUppsättningar, upcomingEvents, upcomin
 import { FLÖDEN } from '../lib/feeds.mjs';
 import { parseFeed } from '../lib/rss.mjs';
 import { matchFilmReview, matchReview, matchReviewText, parseReviewUrl, reviewForPage, reviewRow } from '../lib/review-match.mjs';
+import { förSidan } from '../lib/restauranger.mjs';
 
 const rot = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC = join(rot, 'public');
 const DATA = join(rot, 'data', 'events.json');
+const RESTAURANGER = join(rot, 'data', 'restaurants.json');
 const PORT = Number(process.env.PORT) || 8788;
 
 const TYPER = {
@@ -47,6 +49,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/productions') return productions(url, res);
   if (url.pathname === '/api/news') return news(res);
   if (url.pathname === '/api/reviews') return reviews(res);
+  if (url.pathname === '/api/restaurants') return restaurants(res);
   if (url.pathname === '/api/scan') {
     // Knappen startar ett GitHub Actions-jobb, och det gör bara den utrullade
     // Pages Functionen. Ett tydligt svar är bättre än en 404 som ser ut som
@@ -82,6 +85,21 @@ async function news(res) {
     .map((r) => reviewForPage(r, uppsättningar));
 
   json(res, { generated_at: new Date().toISOString(), days: 14, productions: nya, reviews: recensioner });
+}
+
+/**
+ * Restaurangerna. Motsvarar functions/api/restaurants.js, med samma urval
+ * (förSidan). Filen fylls av npm run restauranger:local.
+ */
+async function restaurants(res) {
+  let rader = [];
+  try {
+    rader = JSON.parse(await readFile(RESTAURANGER, 'utf8'));
+  } catch {
+    // Ingen fil ännu - sidan säger själv att hämtningen inte har körts.
+  }
+  const { updated_at, restaurants: lista } = förSidan(rader);
+  json(res, { generated_at: new Date().toISOString(), updated_at, count: lista.length, restaurants: lista });
 }
 
 /** Recensionerna. Motsvarar functions/api/reviews.js. */
@@ -210,7 +228,8 @@ async function events(url, res) {
 }
 
 async function statisk(url, res) {
-  const rel = url.pathname === '/' ? '/index.html' : url.pathname;
+  // /restauranger är restauranger.html, som hos Cloudflare Pages.
+  const rel = url.pathname === '/' ? '/index.html' : extname(url.pathname) ? url.pathname : `${url.pathname}.html`;
   // normalize + strippade ../ så att en adress inte kan ta sig ur public/.
   const fil = join(PUBLIC, normalize(rel).replace(/^(\.\.[/\\])+/, ''));
 

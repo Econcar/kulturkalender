@@ -16,6 +16,8 @@
     "scan:local": "node scanner/run.mjs --out data/events.json",
     "predeploy": "node scripts/predeploy.mjs",
     "reviews": "node scanner/reviews/run.mjs",
-    "reviews:local": "node scanner/reviews/run.mjs --local"
+    "reviews:local": "node scanner/reviews/run.mjs --local",
+    "restauranger": "node scanner/restauranger/run.mjs",
+    "restauranger:local": "node scanner/restauranger/run.mjs --out data/restaurants.json"
   }
 }

@@ -200,6 +200,40 @@ create index if not exists reviews_published_idx on public.reviews (published_at
 -- Kolumnen läggs före insert-satsen nedan, som fyller den.
 alter table public.venues add column if not exists typ text;
 
+-- Restaurangerna, för den fristående restaurangsidan. Fylls en gång i veckan
+-- av scanner/restauranger/run.mjs ur OpenStreetMap; se lib/restauranger.mjs.
+--
+-- osm_id är kartans egen nyckel, "node/123" eller "way/456". tags är alla
+-- kartans taggar för platsen, sparade som de är - samma princip som raw i
+-- events: kok, address och de andra kolumnerna är en tolkning av dem, och
+-- tolkningen kan bli bättre utan att något hämtas om.
+--
+-- Ingen rad raderas. En restaurang som försvinner ur kartan slutar få
+-- last_seen_at framflyttat, och sidan visar bara de som setts nyligen.
+create table if not exists public.restaurants (
+  osm_id        text primary key check (osm_id ~ '^(node|way|relation)/[0-9]+$'),
+  name          text not null check (length(btrim(name)) > 0),
+  lat           numeric(9, 6) not null,
+  lng           numeric(9, 6) not null,
+  stadsdel      text,
+  omrade        text,
+  kok           text[] not null default '{}',
+  address       text,
+  website       text,
+  opening_hours text,
+  tags          jsonb not null default '{}',
+  first_seen_at timestamptz not null default now(),
+  last_seen_at  timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+
+create index if not exists restaurants_last_seen_idx on public.restaurants (last_seen_at);
+
+drop trigger if exists restaurants_touch_updated_at on public.restaurants;
+create trigger restaurants_touch_updated_at
+  before update on public.restaurants
+  for each row execute function public.touch_updated_at();
+
 -- ---------------------------------------------------------------------------
 -- Husen
 -- ---------------------------------------------------------------------------
@@ -522,6 +556,7 @@ alter table public.venues    enable row level security;
 alter table public.events    enable row level security;
 alter table public.scan_runs enable row level security;
 alter table public.reviews   enable row level security;
+alter table public.restaurants enable row level security;
 
 -- Policyer skrivs om vid varje körning, så skriptet förblir idempotent.
 --
@@ -551,6 +586,11 @@ create policy "recensionerna är läsbara för alla"
   on public.reviews for select
   using (true);
 
+drop policy if exists "restaurangerna är läsbara för alla" on public.restaurants;
+create policy "restaurangerna är läsbara för alla"
+  on public.restaurants for select
+  using (true);
+
 -- ---------------------------------------------------------------------------
 -- Rättigheter
 -- ---------------------------------------------------------------------------
@@ -562,9 +602,11 @@ grant usage on schema public to anon, authenticated;
 grant select on public.venues, public.events, public.scan_runs, public.reviews to anon, authenticated;
 grant select on public.upcoming_events, public.venue_summary to anon, authenticated;
 grant select on public.upcoming_productions to anon, authenticated;
+grant select on public.restaurants to anon, authenticated;
 
 -- Ingen av rollerna får skriva. Uttalat, inte underförstått.
 revoke insert, update, delete on public.venues    from anon, authenticated;
 revoke insert, update, delete on public.events    from anon, authenticated;
 revoke insert, update, delete on public.scan_runs from anon, authenticated;
 revoke insert, update, delete on public.reviews   from anon, authenticated;
+revoke insert, update, delete on public.restaurants from anon, authenticated;

@@ -1,0 +1,41 @@
+name: Hämta restauranger
+
+# Stockholms restauranger ur OpenStreetMap, via BBBikes Stockholmsutdrag.
+# Se scanner/restauranger/run.mjs.
+
+on:
+  schedule:
+    # Måndagar 05:37 UTC. BBBike bygger om utdraget på söndagar; en dag senare
+    # är det säkert klart. Restauranger öppnar och stänger i veckoskala, så
+    # oftare än så laddar bara ned 119 MB i onödan.
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Skriv inget till Supabase'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: restauranger
+  cancel-in-progress: false
+
+jobs:
+  restauranger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      # Inga beroenden: utdraget packas upp och läses med Node-inbyggt.
+      - name: Hämta restaurangerna
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '' }}
+        run: node scanner/restauranger/run.mjs
